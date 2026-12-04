@@ -3,7 +3,8 @@
     {Array.from({ length: 5 }, () => <span></span>)}
   </div>
   <div class="guide-rows" data-intro-guide="rows">
-    {[20, 43, 78].map((top) => <span class="baseline" style={`top: ${top}%`}></span>)}
+    {/* 101 and 124 start below the fold and drift up into view during the bio. */}
+    {[20, 43, 78, 101, 124].map((top) => <span class="baseline" style={`top: ${top}%`}></span>)}
     <span class="registration left upper"></span>
     <span class="registration right upper"></span>
     <span class="registration left lower"></span>
@@ -39,21 +40,23 @@
     will-change: transform;
   }
 
+  /* The guides drift for the whole time the hero page is pinned (title exit,
+     bio, until the projects folder covers it). Distances come from IntroTitle. */
   @keyframes guide-columns-scroll {
     from { transform: translate3d(0, 0, 0); }
-    to { transform: translate3d(calc(var(--intro-width) * -0.025), 0, 0); }
+    to { transform: translate3d(var(--guides-shift-x), 0, 0); }
   }
 
   @keyframes guide-rows-scroll {
     from { transform: translate3d(0, 0, 0); }
-    to { transform: translate3d(calc(var(--intro-width) * -0.025), calc(var(--intro-height) * -0.06), 0); }
+    to { transform: translate3d(var(--guides-shift-x), var(--guides-shift-y), 0); }
   }
 
   @media (prefers-reduced-motion: no-preference) {
     :global([data-native-intro]) .guide-columns,
     :global([data-native-intro]) .guide-rows {
       animation: guide-columns-scroll auto linear both;
-      animation-range: var(--intro-scroll-start) var(--intro-scroll-end);
+      animation-range: var(--intro-scroll-start) var(--guides-scroll-end);
     }
 
     :global([data-native-intro]) .guide-rows {

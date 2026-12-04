@@ -1,0 +1,199 @@
+---
+const bio =
+  'Full-stack developer in Tokyo. I build iOS apps, backends and cloud infrastructure, and write coding benchmarks for AI agents.';
+const words = bio.split(' ');
+---
+
+<intro-bio>
+  <p class="intro-bio">
+    {words.map((word) => <><span class="bio-word">{word}</span>{' '}</>)}
+  </p>
+</intro-bio>
+
+<!-- Choose the staged layout before first paint, so the bio never flashes in
+     its static spot. Fall back to static if the scrubber never starts. -->
+<script is:inline>
+  {
+    const intro = document.currentScript.closest('[data-base-layer]');
+    if (intro && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      intro.setAttribute('data-bio-scrub', '');
+      window.setTimeout(() => {
+        if (!customElements.get('intro-bio')) intro.removeAttribute('data-bio-scrub');
+      }, 3000);
+    }
+  }
+</script>
+
+<style>
+  /* Static layout (no JavaScript or reduced motion): the title stays put, so
+     the bio sits under DEV, where the title's bottom inset says DEV ends. */
+  intro-bio {
+    position: absolute;
+    z-index: 1;
+    top: calc(100% - var(--intro-title-bottom) + clamp(1rem, 2.5svh, 1.75rem));
+    left: var(--page-gutter);
+    right: var(--page-gutter);
+    display: block;
+    pointer-events: none;
+  }
+
+  .intro-bio {
+    max-width: 52ch;
+    margin: 0;
+    color: var(--text-primary);
+    font-size: clamp(1.125rem, min(0.6rem + 1.1vw, 3.4svh), 1.75rem);
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: -0.015em;
+    text-wrap: pretty;
+  }
+
+  /* Staged layout: the title slides away and the bio takes the centre of the
+     pinned page, then inks in word by word. */
+  :global([data-bio-scrub]) intro-bio {
+    inset: 0 var(--page-gutter);
+    display: grid;
+    place-items: center;
+    opacity: var(--bio-enter, 0);
+    transform: translate3d(0, calc((1 - var(--bio-enter, 0)) * 1.5rem), 0);
+  }
+
+  :global([data-bio-scrub]) .intro-bio {
+    max-width: 26ch;
+    font-size: clamp(1.625rem, 0.9rem + 2.6vw, 3.25rem);
+    line-height: 1.15;
+    letter-spacing: -0.03em;
+    text-align: center;
+    text-wrap: balance;
+  }
+
+  /* --ink darkens a word in; --out dissolves it away again (fade and blur). */
+  :global([data-bio-scrub]) .bio-word {
+    color: color-mix(in oklab, var(--text-primary) calc(var(--ink, 0) * 100%), #cdcdcd);
+    opacity: calc(1 - var(--out, 0));
+    filter: blur(calc(var(--out, 0) * 0.3em));
+  }
+</style>
+
+<script>
+  class IntroBio extends HTMLElement {
+    private cleanup?: () => void;
+
+    connectedCallback() {
+      const intro = this.closest<HTMLElement>('[data-base-layer]');
+      const stack = intro?.parentElement;
+      const pauseSpacer = stack?.querySelector<HTMLElement>('.bio-pause');
+      const words = Array.from(this.querySelectorAll<HTMLElement>('.bio-word'));
+      if (!intro || !stack || !pauseSpacer || words.length === 0) return;
+
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+      // How many words are mid-fade at once; softens the leading edge.
+      const softness = 3;
+      const span = words.length + softness;
+      // Scroll stages in px from the top of the stack, set by measure().
+      let start = 0;
+      let enterFrom = 0;
+      let enterTo = 1;
+      let inkFrom = 0;
+      let inkTo = 1;
+      let outFrom = 1;
+      let outTo = 2;
+      let frame = 0;
+      let lastEnter = -1;
+      const inks = new Array<number>(words.length).fill(-1);
+      const outs = new Array<number>(words.length).fill(-1);
+      // Words dissolve in a scattered but stable order, not left to right.
+      const dissolveOrder = words.map((_, index) => ((index * 7 + 3) % words.length) / words.length);
+
+      const stage = (value: number, from: number, to: number) =>
+        Math.min(1, Math.max(0, (value - from) / Math.max(1, to - from)));
+      const easeOut = (t: number) => 1 - (1 - t) ** 3;
+
+      const render = () => {
+        frame = 0;
+        const scrolled = window.scrollY - start;
+
+        const enter = Math.round(easeOut(stage(scrolled, enterFrom, enterTo)) * 1000) / 1000;
+        if (enter !== lastEnter) {
+          lastEnter = enter;
+          this.style.setProperty('--bio-enter', String(enter));
+        }
+
+        const head = stage(scrolled, inkFrom, inkTo) * span;
+        const dissolve = stage(scrolled, outFrom, outTo);
+        words.forEach((word, index) => {
+          const ink = Math.round(Math.min(1, Math.max(0, (head - index) / softness)) * 100) / 100;
+          if (ink !== inks[index]) {
+            inks[index] = ink;
+            word.style.setProperty('--ink', String(ink));
+          }
+          // Each word takes 40% of the dissolve, starting at its place in the order.
+          const out = Math.round(Math.min(1, Math.max(0, (dissolve - dissolveOrder[index] * 0.6) / 0.4)) * 100) / 100;
+          if (out !== outs[index]) {
+            outs[index] = out;
+            word.style.setProperty('--out', String(out));
+          }
+        });
+      };
+
+      const schedule = () => {
+        if (!frame) frame = requestAnimationFrame(render);
+      };
+
+      // IntroTitle slides away over the first 60% of a page height. The bio
+      // fades in as it clears, then inks in until the pause ends: the
+      // .bio-pause spacer the projects folder waits behind (see index.astro).
+      const measure = () => {
+        const height = intro.offsetHeight;
+        const pause = pauseSpacer.offsetHeight;
+        start = stack.getBoundingClientRect().top + window.scrollY;
+        enterFrom = height * 0.4;
+        enterTo = height * 0.65;
+        inkFrom = enterTo;
+        inkTo = Math.max(inkFrom + 1, pause);
+        // Dissolve as the projects folder starts to rise over the page.
+        outFrom = inkTo;
+        outTo = inkTo + height * 0.45;
+        render();
+      };
+
+      const enable = () => {
+        if (reducedMotion.matches) {
+          cancelAnimationFrame(frame);
+          frame = 0;
+          intro.removeAttribute('data-bio-scrub');
+          window.removeEventListener('scroll', schedule);
+          return;
+        }
+        intro.setAttribute('data-bio-scrub', '');
+        window.addEventListener('scroll', schedule, { passive: true });
+        measure();
+      };
+
+      window.addEventListener('resize', measure);
+      reducedMotion.addEventListener('change', enable);
+      enable();
+
+      this.cleanup = () => {
+        cancelAnimationFrame(frame);
+        window.removeEventListener('scroll', schedule);
+        window.removeEventListener('resize', measure);
+        reducedMotion.removeEventListener('change', enable);
+        intro.removeAttribute('data-bio-scrub');
+        this.style.removeProperty('--bio-enter');
+        words.forEach((word) => {
+          word.style.removeProperty('--ink');
+          word.style.removeProperty('--out');
+        });
+      };
+    }
+
+    disconnectedCallback() {
+      this.cleanup?.();
+    }
+  }
+
+  if (!customElements.get('intro-bio')) {
+    customElements.define('intro-bio', IntroBio);
+  }
+</script>

@@ -1,13 +1,14 @@
-<intro-title aria-label="Fullstack Dev">
-  <span class="fullstack" aria-hidden="true">FULLSTACK</span>
-  <span class="dev" aria-hidden="true">DEV</span>
+<!-- Display lettering only; the intro statement beside it carries the meaning. -->
+<intro-title aria-hidden="true">
+  <span class="fullstack">FULLSTACK</span>
+  <span class="dev">DEV</span>
 </intro-title>
 
 <style>
   intro-title {
     position: absolute;
     z-index: 1;
-    inset: clamp(8rem, 20svh, 12rem) var(--page-gutter) clamp(10rem, 22svh, 14rem);
+    inset: clamp(8rem, 20svh, 12rem) var(--page-gutter) var(--intro-title-bottom, clamp(10rem, 22svh, 14rem));
     display: block;
     pointer-events: none;
     color: #000;
@@ -39,20 +40,23 @@
     transform-origin: right bottom;
   }
 
+  /* Each word slides fully off its own side of the page, clearing the stage
+     for IntroBio. Percentages are the word's own width. */
   @keyframes fullstack-scroll {
-    from { transform: translate3d(0, 0, 0) scale(1); }
-    to { transform: translate3d(calc(var(--intro-width) * -0.2), 0, 0) scale(1.22); }
+    from { transform: translate3d(0, 0, 0); }
+    to { transform: translate3d(calc(-100% - var(--page-gutter) - 2vw), 0, 0); }
   }
 
   @keyframes dev-scroll {
-    from { transform: translate3d(0, 0, 0) scale(1); }
-    to { transform: translate3d(calc(var(--intro-width) * 0.24), 0, 0) scale(1.36); }
+    from { transform: translate3d(0, 0, 0); }
+    to { transform: translate3d(calc(100% + var(--page-gutter) + 2vw), 0, 0); }
   }
 
   @media (prefers-reduced-motion: no-preference) {
     :global([data-native-intro]) .fullstack,
     :global([data-native-intro]) .dev {
-      animation: fullstack-scroll auto linear both;
+      /* Ease in: the words start gently, then accelerate out. Matches easeIn() below. */
+      animation: fullstack-scroll auto cubic-bezier(0.11, 0, 0.5, 0) both;
       animation-range: var(--intro-scroll-start) var(--intro-scroll-end);
     }
 
@@ -63,7 +67,7 @@
 
   @media (max-width: 36rem) {
     intro-title {
-      inset-block: 25svh 32svh;
+      inset-block-start: 25svh;
     }
 
     .dev {
@@ -91,27 +95,37 @@
         && CSS.supports('animation-range', '0px 100px');
       let frame = 0;
       let start = 0;
+      // Title exit distance, and the longer distance the guides keep drifting.
       let distance = 1;
+      let guideDistance = 1;
+      let guideShiftX = 0;
+      let guideShiftY = 0;
       let width = window.innerWidth;
       let height = intro.offsetHeight;
-      let progress = 0;
+      // Smoothed scroll offset from the stack top, in px.
+      let scrolled = 0;
       let previousTime = 0;
 
-      const targetProgress = () => reducedMotion.matches
+      const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+      const targetScrolled = () => reducedMotion.matches
           ? 0
-          : Math.min(1, Math.max(0, (window.scrollY - start) / distance));
+          : Math.min(guideDistance, Math.max(0, window.scrollY - start));
+
+      const easeIn = (t: number) => t * t;
 
       const render = () => {
-        // Slide horizontally in opposite directions as each word grows.
-        fullstack.style.transform = `translate3d(${-width * 0.2 * progress}px, 0, 0) scale(${1 + 0.22 * progress})`;
-        dev.style.transform = `translate3d(${width * 0.24 * progress}px, 0, 0) scale(${1 + 0.36 * progress})`;
+        // Slide off in opposite directions, out past each side of the page.
+        const eased = easeIn(clamp01(scrolled / distance));
+        fullstack.style.transform = `translate3d(calc((-100% - var(--page-gutter) - 2vw) * ${eased}), 0, 0)`;
+        dev.style.transform = `translate3d(calc((100% + var(--page-gutter) + 2vw) * ${eased}), 0, 0)`;
 
-        // Let the drafting guides drift gently behind the typography.
+        // Let the drafting guides keep drifting behind the title and the bio.
+        const drift = clamp01(scrolled / guideDistance);
         if (columns) {
-          columns.style.transform = `translate3d(${-width * 0.025 * progress}px, 0, 0)`;
+          columns.style.transform = `translate3d(${guideShiftX * drift}px, 0, 0)`;
         }
         if (rows) {
-          rows.style.transform = `translate3d(${-width * 0.025 * progress}px, ${-height * 0.06 * progress}px, 0)`;
+          rows.style.transform = `translate3d(${guideShiftX * drift}px, ${guideShiftY * drift}px, 0)`;
         }
       };
 
@@ -119,13 +133,13 @@
       // Follow their target on animation frames, including the gaps between events.
       const tick = (time: number) => {
         frame = 0;
-        const target = targetProgress();
+        const target = targetScrolled();
         const elapsed = previousTime ? Math.min(64, time - previousTime) : 16.67;
         previousTime = time;
-        progress += (target - progress) * (1 - Math.exp(-elapsed / 60));
-        if (reducedMotion.matches || Math.abs(target - progress) < 0.0001) progress = target;
+        scrolled += (target - scrolled) * (1 - Math.exp(-elapsed / 60));
+        if (reducedMotion.matches || Math.abs(target - scrolled) < 0.1) scrolled = target;
         render();
-        if (progress !== target) frame = requestAnimationFrame(tick);
+        if (scrolled !== target) frame = requestAnimationFrame(tick);
         else previousTime = 0;
       };
 
@@ -139,12 +153,24 @@
         start = stack.getBoundingClientRect().top + window.scrollY;
         width = window.innerWidth;
         height = intro.offsetHeight;
-        distance = Math.max(1, height * 0.85);
+        // Keep in step with IntroBio, which fades in as this exit finishes.
+        distance = Math.max(1, height * 0.6);
+        // The page stays pinned through the bio pause, then the projects folder
+        // takes about one more page height to cover it. Drift until then, at
+        // a steady, gentle rate.
+        const pause = stack.querySelector<HTMLElement>('.bio-pause')?.offsetHeight ?? 0;
+        guideDistance = Math.max(distance, pause + height);
+        const pages = guideDistance / height;
+        guideShiftX = -width * 0.02 * pages;
+        guideShiftY = -height * 0.07 * pages;
         if (nativeScroll) {
           intro.style.setProperty('--intro-width', `${width}px`);
           intro.style.setProperty('--intro-height', `${height}px`);
           intro.style.setProperty('--intro-scroll-start', `${start}px`);
           intro.style.setProperty('--intro-scroll-end', `${start + distance}px`);
+          intro.style.setProperty('--guides-scroll-end', `${start + guideDistance}px`);
+          intro.style.setProperty('--guides-shift-x', `${guideShiftX}px`);
+          intro.style.setProperty('--guides-shift-y', `${guideShiftY}px`);
           intro.setAttribute('data-native-intro', '');
           // Keep these out of the CSS minifier: it can merge the timeline into
           // an animation shorthand that browsers reject in production.
@@ -153,7 +179,7 @@
             element.style.animationTimeline = 'scroll(root block)';
           }
         } else {
-          progress = targetProgress();
+          scrolled = targetScrolled();
           render();
         }
       };
@@ -186,7 +212,10 @@
           element.style.removeProperty('animation-timeline');
         }
         intro.removeAttribute('data-native-intro');
-        for (const property of ['--intro-width', '--intro-height', '--intro-scroll-start', '--intro-scroll-end']) {
+        for (const property of [
+          '--intro-width', '--intro-height', '--intro-scroll-start', '--intro-scroll-end',
+          '--guides-scroll-end', '--guides-shift-x', '--guides-shift-y',
+        ]) {
           intro.style.removeProperty(property);
         }
       };

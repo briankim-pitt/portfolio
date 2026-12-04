@@ -4,6 +4,7 @@ import WorkList from '../components/WorkList.astro';
 import FolioStack from '../components/FolioStack.astro';
 import IntroTitle from '../components/IntroTitle.astro';
 import IntroGuides from '../components/IntroGuides.astro';
+import IntroBio from '../components/IntroBio.astro';
 import resumeUrl from '../../assets/Brian Kim.pdf?url';
 ---
 
@@ -22,7 +23,10 @@ import resumeUrl from '../../assets/Brian Kim.pdf?url';
       <header class="intro" data-base-layer>
         <IntroGuides />
         <IntroTitle />
+        <IntroBio />
       </header>
+      <!-- Scroll length the hero holds still for while IntroBio plays. -->
+      <div class="bio-pause" aria-hidden="true"></div>
 
       <section class="folio dev-work" data-content-layer aria-labelledby="dev-work">
         <header class="section-heading">
@@ -96,6 +100,9 @@ import resumeUrl from '../../assets/Brian Kim.pdf?url';
   main[data-stack-ready] .dev-work {
     position: sticky;
     top: calc(100svh - 2rem - var(--dev-height));
+    /* While it waits out the bio pause below the fold, hold its top edge 4rem
+       up from the bottom so the dark folder tab still shows above the blue. */
+    bottom: calc(4rem - var(--dev-height));
     transform: translate3d(0, var(--dev-stop-offset, 0px), 0);
   }
 
@@ -117,6 +124,17 @@ import resumeUrl from '../../assets/Brian Kim.pdf?url';
     padding: clamp(3rem, 10vh, 7rem) var(--page-gutter);
     background: var(--page-background);
     overflow: clip;
+  }
+
+  /* Where DEV ends; shared by IntroTitle (its bottom inset) and IntroBio. */
+  .intro {
+    --intro-title-bottom: clamp(10rem, 22svh, 14rem);
+  }
+
+  @media (max-width: 36rem) {
+    .intro {
+      --intro-title-bottom: 32svh;
+    }
   }
 
   .site-header {
@@ -196,6 +214,23 @@ import resumeUrl from '../../assets/Brian Kim.pdf?url';
     border-radius: 0;
     color: var(--text-primary);
     box-shadow: 0 -1rem 4rem rgb(0 0 0 / 16%);
+  }
+
+  /* The hero page holds still for this much scroll: the title slides away
+     (~60svh), the bio fades in and inks (the rest), then the projects folder
+     rises. FolioStack and IntroBio read the .bio-pause spacer's height. */
+  main {
+    --bio-pause: 170svh;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    main {
+      --bio-pause: 0px;
+    }
+  }
+
+  .bio-pause {
+    height: var(--bio-pause);
   }
 
   .dev-work {

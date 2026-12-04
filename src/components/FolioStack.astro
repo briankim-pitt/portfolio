@@ -63,7 +63,8 @@
 
         const stackTop = stack.getBoundingClientRect().top + window.scrollY;
         const devStyle = getComputedStyle(dev);
-        const devStart = intro.offsetHeight + parseFloat(devStyle.marginTop);
+        const pause = stack.querySelector<HTMLElement>('.bio-pause')?.offsetHeight ?? 0;
+        const devStart = intro.offsetHeight + pause + parseFloat(devStyle.marginTop);
         stopAt = stackTop + devStart - parseFloat(devStyle.top);
         cushion = Math.min(180, window.innerHeight * 0.2);
         render();
