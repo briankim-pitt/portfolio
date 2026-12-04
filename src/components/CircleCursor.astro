@@ -3,12 +3,20 @@
 <script>
   const RADIUS = 10;
   const HOVER_RADIUS = 18;
-  // The trail: each dot is this fraction of the head's size, and chases the
-  // dot ahead of it. Lower FOLLOW_MS is a tighter, shorter trail.
-  const TRAIL_SCALES = [0.75, 0.55, 0.4, 0.28];
-  const FOLLOW_MS = 22;
+  // The trail: as the cursor moves it drops dots along its path. The gap
+  // between dots grows with speed: tight when moving slowly, spread out on a
+  // fast swipe (TRAIL_SPACING_PER_SPEED px of gap per px/ms of speed, kept
+  // between MIN and MAX). Each dot stays where it was dropped and shrinks away
+  // over TRAIL_LIFE_MS. At most TRAIL_MAX dots show.
+  const TRAIL_SPACING_MIN = 8;
+  const TRAIL_SPACING_MAX = 30;
+  const TRAIL_SPACING_PER_SPEED = 9;
+  const TRAIL_LIFE_MS = 140;
+  const TRAIL_MAX = 2;
+  const TRAIL_START_SCALE = 0.95;
 
   type Point = { x: number; y: number };
+  type Crumb = Point & { t: number };
 
   class CircleCursor extends HTMLElement {
     private cleanup?: () => void;
@@ -25,7 +33,11 @@
       let y = 0;
       let radius = RADIUS;
       let targetRadius = RADIUS;
-      let trail: Point[] = TRAIL_SCALES.map(() => ({ x: 0, y: 0 }));
+      let crumbs: Crumb[] = [];
+      let lastDrop: Point = { x: 0, y: 0 };
+      // Smoothed pointer speed in px/ms, and the last move it was measured from.
+      let speed = 0;
+      let lastMove: Crumb = { x: 0, y: 0, t: 0 };
       let frame = 0;
       let previousTime = 0;
       let active = false;
@@ -49,47 +61,56 @@
         context.fill();
       };
 
-      const draw = () => {
+      const draw = (now: number) => {
         context.clearRect(0, 0, window.innerWidth, window.innerHeight);
         context.fillStyle = '#fff';
-        if (!reducedMotion.matches) {
-          trail.forEach((point, index) => dot(point.x, point.y, RADIUS * TRAIL_SCALES[index]));
-        }
+        // Smaller toward the tail end, and each one shrinks as it ages.
+        crumbs.forEach((crumb, index) => {
+          const life = 1 - (now - crumb.t) / TRAIL_LIFE_MS;
+          const rank = (index + 1) / crumbs.length;
+          if (life > 0) dot(crumb.x, crumb.y, RADIUS * TRAIL_START_SCALE * life * (0.6 + 0.4 * rank));
+        });
         dot(x, y, radius);
       };
 
-      const snapTrail = () => {
-        trail = TRAIL_SCALES.map(() => ({ x, y }));
+      // Drop evenly spaced dots along the path, so fast moves don't leave gaps.
+      const dropCrumbs = (now: number) => {
+        if (reducedMotion.matches) {
+          lastDrop = { x, y };
+          return;
+        }
+        const spacing = Math.min(
+          TRAIL_SPACING_MAX,
+          Math.max(TRAIL_SPACING_MIN, TRAIL_SPACING_MIN + speed * TRAIL_SPACING_PER_SPEED),
+        );
+        let distance = Math.hypot(x - lastDrop.x, y - lastDrop.y);
+        while (distance >= spacing) {
+          const step = spacing / distance;
+          lastDrop = {
+            x: lastDrop.x + (x - lastDrop.x) * step,
+            y: lastDrop.y + (y - lastDrop.y) * step,
+          };
+          crumbs.push({ ...lastDrop, t: now });
+          distance -= spacing;
+        }
+        if (crumbs.length > TRAIL_MAX) crumbs = crumbs.slice(-TRAIL_MAX);
       };
 
       const tick = (now: number) => {
         frame = 0;
         const elapsed = previousTime ? Math.min(64, now - previousTime) : 16.67;
         previousTime = now;
-        // Each dot eases toward the one ahead of it, so the trail flows.
-        const follow = 1 - Math.exp(-elapsed / FOLLOW_MS);
-        let leader: Point = { x, y };
-        for (const point of trail) {
-          point.x += (leader.x - point.x) * follow;
-          point.y += (leader.y - point.y) * follow;
-          if (Math.hypot(leader.x - point.x, leader.y - point.y) < 0.1) {
-            point.x = leader.x;
-            point.y = leader.y;
-          }
-          leader = point;
-        }
-        if (reducedMotion.matches) snapTrail();
+        crumbs = crumbs.filter((crumb) => now - crumb.t < TRAIL_LIFE_MS);
 
         radius = reducedMotion.matches
           ? targetRadius
           : radius + (targetRadius - radius) * (1 - Math.exp(-elapsed / 60));
         if (Math.abs(targetRadius - radius) < 0.05) radius = targetRadius;
 
-        draw();
+        draw(now);
 
-        // Keep animating until the trail has caught up and the size has settled.
-        const moving = trail.some((point) => point.x !== x || point.y !== y);
-        if (active && (moving || radius !== targetRadius)) {
+        // Keep animating until the trail has faded and the size has settled.
+        if (active && (crumbs.length > 0 || radius !== targetRadius)) {
           frame = requestAnimationFrame(tick);
         } else {
           previousTime = 0;
@@ -105,6 +126,7 @@
         cancelAnimationFrame(frame);
         frame = 0;
         previousTime = 0;
+        crumbs = [];
         context.clearRect(0, 0, window.innerWidth, window.innerHeight);
         this.removeAttribute('data-visible');
         document.documentElement.classList.remove('has-circle-cursor');
@@ -120,9 +142,19 @@
         y = event.clientY;
         if (!active) {
           // Start fresh where the pointer enters, with no trail from its last exit.
-          snapTrail();
+          lastDrop = { x, y };
           radius = targetRadius;
         }
+        const now = performance.now();
+        const sinceLast = now - lastMove.t;
+        if (sinceLast > 0 && sinceLast < 100) {
+          const current = Math.hypot(x - lastMove.x, y - lastMove.y) / sinceLast;
+          speed += (current - speed) * 0.5;
+        } else {
+          speed = 0;
+        }
+        lastMove = { x, y, t: now };
+        dropCrumbs(now);
         active = true;
         updateHover();
         this.setAttribute('data-visible', '');

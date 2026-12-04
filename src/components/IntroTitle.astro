@@ -10,6 +10,7 @@
     z-index: 1;
     inset: clamp(8rem, 20svh, 12rem) var(--page-gutter) var(--intro-title-bottom, clamp(10rem, 22svh, 14rem));
     display: block;
+    --grow: 1.4;
     pointer-events: none;
     color: #000;
     font-weight: 600;
@@ -40,16 +41,17 @@
     transform-origin: right bottom;
   }
 
-  /* Each word slides fully off its own side of the page, clearing the stage
-     for IntroBio. Percentages are the word's own width. */
+  /* Each word grows slightly (--grow) as it slides fully off its own side of
+     the page, clearing the stage for IntroBio. Percentages are the word's own
+     width, scaled by --grow so the grown word still clears the edge. */
   @keyframes fullstack-scroll {
-    from { transform: translate3d(0, 0, 0); }
-    to { transform: translate3d(calc(-100% - var(--page-gutter) - 2vw), 0, 0); }
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to { transform: translate3d(calc(-100% * var(--grow) - var(--page-gutter) - 2vw), 0, 0) scale(var(--grow)); }
   }
 
   @keyframes dev-scroll {
-    from { transform: translate3d(0, 0, 0); }
-    to { transform: translate3d(calc(100% + var(--page-gutter) + 2vw), 0, 0); }
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to { transform: translate3d(calc(100% * var(--grow) + var(--page-gutter) + 2vw), 0, 0) scale(var(--grow)); }
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -116,8 +118,9 @@
       const render = () => {
         // Slide off in opposite directions, out past each side of the page.
         const eased = easeIn(clamp01(scrolled / distance));
-        fullstack.style.transform = `translate3d(calc((-100% - var(--page-gutter) - 2vw) * ${eased}), 0, 0)`;
-        dev.style.transform = `translate3d(calc((100% + var(--page-gutter) + 2vw) * ${eased}), 0, 0)`;
+        const scale = `scale(calc(1 + (var(--grow) - 1) * ${eased}))`;
+        fullstack.style.transform = `translate3d(calc((-100% * var(--grow) - var(--page-gutter) - 2vw) * ${eased}), 0, 0) ${scale}`;
+        dev.style.transform = `translate3d(calc((100% * var(--grow) + var(--page-gutter) + 2vw) * ${eased}), 0, 0) ${scale}`;
 
         // Let the drafting guides keep drifting behind the title and the bio.
         const drift = clamp01(scrolled / guideDistance);

@@ -6,6 +6,12 @@ import IntroTitle from '../components/IntroTitle.astro';
 import IntroGuides from '../components/IntroGuides.astro';
 import IntroBio from '../components/IntroBio.astro';
 import resumeUrl from '../../assets/Brian Kim.pdf?url';
+
+// Scroll-linked parallax for the PROJECTS '26 heading. Set inline so the CSS
+// minifier can't fold the timeline into an animation shorthand, which some
+// browsers reject in production (same reason as in IntroTitle).
+const headingParallax = 'animation-duration: auto; animation-timeline: --projects-heading; animation-range: cover 0% cover 100%;';
+const dotGridParallax = 'animation-duration: auto; animation-timeline: --projects-folio; animation-range: cover 0% cover 100%;';
 ---
 
 <Layout title="brian kim">
@@ -28,11 +34,11 @@ import resumeUrl from '../../assets/Brian Kim.pdf?url';
       <!-- Scroll length the hero holds still for while IntroBio plays. -->
       <div class="bio-pause" aria-hidden="true"></div>
 
-      <section class="folio dev-work" data-content-layer aria-labelledby="dev-work">
+      <section class="folio dev-work" data-content-layer aria-labelledby="dev-work" style={dotGridParallax}>
         <header class="section-heading">
           <h2 id="dev-work" data-enter>
-            <span>PROJECTS</span>
-            <span class="project-year"><span class="year-apostrophe">'</span>26</span>
+            <span class="heading-parallax" style={`--depth: 0.5; ${headingParallax}`}>PROJECTS</span>
+            <span class="project-year heading-parallax" style={`--depth: 1; ${headingParallax}`}><span class="year-apostrophe">'</span>26</span>
           </h2>
         </header>
         <div class="section-content">
@@ -248,6 +254,45 @@ import resumeUrl from '../../assets/Brian Kim.pdf?url';
     color: #262626;
     font-size: min(clamp(4.74045rem, 16.0446vw, 13.1274rem), 14cqw);
     letter-spacing: 0.02em;
+  }
+
+  /* As the projects folder rises, PROJECTS and '26 drift up at different
+     rates (--depth), settling into line as the heading reaches the top of
+     the screen (~70% through its pass) and lifting slightly beyond it. */
+  @keyframes heading-parallax {
+    0% { transform: translate3d(0, calc(var(--depth) * 0.6em), 0); }
+    70% { transform: translate3d(0, 0, 0); }
+    100% { transform: translate3d(0, calc(var(--depth) * -0.25em), 0); }
+  }
+
+  /* The folder's dot grid scrolls slower than its content (it lags ~15% of
+     the travel), so it reads as a layer behind the projects. Widen the
+     -60vh / 60vh range for a stronger effect. */
+  @keyframes dot-grid-parallax {
+    from { background-position-y: -60vh; }
+    to { background-position-y: 60vh; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .dev-work {
+        view-timeline: --projects-folio block;
+        animation-name: dot-grid-parallax;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+      }
+
+      .dev-work .section-heading {
+        view-timeline: --projects-heading block;
+      }
+
+      .heading-parallax {
+        animation-name: heading-parallax;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        will-change: transform;
+      }
+    }
   }
 
   .project-year {
