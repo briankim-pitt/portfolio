@@ -1,12 +1,19 @@
 ---
-const bio =
-  'Full-stack developer in Tokyo. I build iOS apps, backends and cloud infrastructure, and write coding benchmarks for AI agents.';
-const words = bio.split(' ');
+// Each sentence starts on its own line.
+const sentences = [
+  'Full-stack developer in Tokyo.',
+  'I build iOS apps, backends and cloud infrastructure, and write coding benchmarks for AI agents.',
+];
 ---
 
 <intro-bio>
   <p class="intro-bio">
-    {words.map((word) => <><span class="bio-word">{word}</span>{' '}</>)}
+    {sentences.map((sentence, index) => (
+      <>
+        {index > 0 && <br />}
+        {sentence.split(' ').map((word) => <><span class="bio-word">{word}</span>{' '}</>)}
+      </>
+    ))}
   </p>
 </intro-bio>
 
